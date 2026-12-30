@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: matchme-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-matchme}
+      POSTGRES_USER: ${POSTGRES_USER:-matchme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-matchme_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - matchme_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-matchme} -d ${POSTGRES_DB:-matchme}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  ai-service:
+    build:
+      context: ./ai-service
+    container_name: matchme-ai-service
+    restart: unless-stopped
+    environment:
+      CLIP_MODEL_NAME: ${CLIP_MODEL_NAME:-ViT-B-32}
+      CLIP_PRETRAINED: ${CLIP_PRETRAINED:-laion2b_s34b_b79k}
+      INSIGHTFACE_MODEL: ${INSIGHTFACE_MODEL:-buffalo_l}
+      FACE_DET_SCORE_THRESHOLD: ${FACE_DET_SCORE_THRESHOLD:-0.55}
+    ports:
+      # Exposed on localhost for running Spring Boot directly on the host during development.
+      # In production, keep this container on an internal Docker network only.
+      - "127.0.0.1:${AI_SERVICE_PORT:-8000}:8000"
+    volumes:
+      - matchme_ai_models:/root/.cache
+      - matchme_insightface_models:/root/.insightface
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  matchme_pgdata:
+  matchme_ai_models:
+  matchme_insightface_models:
